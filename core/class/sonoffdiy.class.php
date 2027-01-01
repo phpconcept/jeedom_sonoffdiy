@@ -38,7 +38,13 @@ class sonoffdiy extends eqLogic {
        	
 	}
 /*VB-)*/    
-    public static function cron5() {
+    public static function auto_refresh($p_period) {
+      // ----- On vérifie la periode
+      if (!in_array($p_period, array('5', '10', '15', '60'))) {
+        log::add('sonoffdiy','debug', " Periode d'auto-refresh '".$p_period."' non supportée ! ");
+        return;
+      }
+      
       $eqLogics = eqLogic::byType('sonoffdiy');
       foreach ($eqLogics as $v_eq) {
         // ----- On ne rafraichit que les equipements actifs
@@ -46,16 +52,24 @@ class sonoffdiy extends eqLogic {
           continue;
         }
         
-        // ----- On ne rafraichit que les equipements qui sont configurés pour
-        if ($v_eq->getConfiguration('auto_refresh') == 0) {
-          log::add('sonoffdiy','debug', " Pas d'auto-refresh pour '".$v_eq->getName()."'");
-          continue;
+        // ----- On rafraichit les commandes si c'est la bonne periode
+        if ($v_eq->getConfiguration('auto_refresh') == $p_period) {
+          log::add('sonoffdiy','debug', " Lancer auto-refresh (".$p_period." min) pour '".$v_eq->getName()."'");
+          $v_eq->refresh();
         }
-        
-        // ----- On rafraichit les commandes qui le supporte
-        log::add('sonoffdiy','debug', " Lancer auto-refresh pour '".$v_eq->getName()."'");
-        $v_eq->refresh();
       }
+	}
+    public static function cron5() {
+      sonoffdiy::auto_refresh('5');
+	}
+    public static function cron10() {
+      sonoffdiy::auto_refresh('10');
+	}
+    public static function cron15() {
+      sonoffdiy::auto_refresh('15');
+	}
+    public static function cronHourly() {
+      sonoffdiy::auto_refresh('60');
 	}
 /*VB-)*/    
 	public static function deamon_start($_debug = false) {
@@ -645,7 +659,7 @@ class sonoffdiy extends eqLogic {
 		}
 	}		
 	
-	public function sauvegardeCmdsInfoBis($LogicalId, $value, $eqLogic) {
+	public static function sauvegardeCmdsInfoBis($LogicalId, $value, $eqLogic) {
 		
 									$cmd=$eqLogic->getCmd(null, $LogicalId);
 									$SubType="string";
@@ -711,7 +725,8 @@ class sonoffdiy extends eqLogic {
 	}
 		
 	
-	public function sauvegardeCmdsInfo($_data_decoded, $save, $_ID, $ip) {
+	// ----- $p_eqLogic : équipement qui a répondu à une commande, null pour une trame mDNS reçue par le démon
+	public static function sauvegardeCmdsInfo($_data_decoded, $save, $_ID, $ip, $p_eqLogic = null) {
 		//log::add('sonoffdiy_mDNS','info'," **** Lancement sauvegardeCmdsInfo");
 		//log::add('sonoffdiy_mDNS', 'info', 'data:01:: '.$_data_decoded);
 		//log::add('sonoffdiy_mDNS', 'info', 'data:02:: '.json_encode($_data_decoded));
@@ -722,7 +737,7 @@ class sonoffdiy extends eqLogic {
 
 						log::add('sonoffdiy_mDNS','info',"╠═══> données : ".json_encode($_data_decoded));
 						log::add('sonoffdiy_mDNS','info',"╠═══> ip : ".$ip);
-						log::add('sonoffdiy_mDNS','info',"╠═══> fwVersion : ".$_data_decoded['fwVersion']);
+						log::add('sonoffdiy_mDNS','info',"╠═══> fwVersion : ".($_data_decoded['fwVersion'] ?? ''));
 
 						/*if (is_array($_data_decoded['configure'])) {
 						log::add('sonoffdiy_mDNS','info',"  | >> configure : ".json_encode($_data_decoded['configure']));
@@ -741,15 +756,11 @@ class sonoffdiy extends eqLogic {
                             // ----- S'il s'agit d'un miniR3 ou d'un miniR2 alors ils supportent de ne pas avoir de deviceID dans la 
                             // configuration. Il faut donc ne prendre en compte que le eqLogic id de l'objet concerné. 
                             // Sans impact sur la logic pour les autres objets
-                            //log::add('sonoffdiy','debug'," device type ".$this->getConfiguration('device'));
-                            //log::add('sonoffdiy','debug'," this ip ".$this->getId());
-                            //log::add('sonoffdiy','debug'," eqlogic ip ".$eqLogic->getId());
-                            if (   (($this->getConfiguration('device')=="miniR3") || ($this->getConfiguration('device')=="miniR2")) 
-                                && ($eqLogic->getId() != $this->getId())) continue;
-                                
-							if (   ($this->getConfiguration('device')!="miniR3") 
-                                && ($this->getConfiguration('device')!="miniR2") 
-                                && (!($eqLogic->getConfiguration('device_id') == $_ID)) && (!($eqLogic->getConfiguration('esclave_id') == $_ID)) && ($_ID!='')) continue;
+                            // Le démon ne connait pas l'équipement : il cherche toujours par ID, puis par adresse IP plus bas.
+                            if (is_object($p_eqLogic) && in_array($p_eqLogic->getConfiguration('device'), array('miniR2', 'miniR3'))) {
+                              if ($eqLogic->getId() != $p_eqLogic->getId()) continue;
+                            }
+                            elseif ((!($eqLogic->getConfiguration('device_id') == $_ID)) && (!($eqLogic->getConfiguration('esclave_id') == $_ID)) && ($_ID!='')) continue;
 						
 							//log::add('sonoffdiy_mDNS','info'," ***ok trouvé ".$_ID);
 							$cestBonOnaTrouveleDevice=true;
@@ -760,7 +771,7 @@ class sonoffdiy extends eqLogic {
 										foreach ($_data_decoded['switches'] as $switches){
 											if ($switches['outlet']=="0") self::sauvegardeCmdsInfoBis("switch", $switches['switch'], $eqLogic);// Pour MiniR3 et SPM
                                             // VB-) ----- Ne pas créer les commandes 1,2,3 pour les miniR3
-                                            if ($this->getConfiguration('device')!="miniR3") {
+                                            if ($eqLogic->getConfiguration('device')!="miniR3") {
         										if ($switches['outlet']=="1") self::sauvegardeCmdsInfoBis("switch1", $switches['switch'], $eqLogic);// Pour SPM
     											if ($switches['outlet']=="2") self::sauvegardeCmdsInfoBis("switch2", $switches['switch'], $eqLogic);// Pour SPM
     											if ($switches['outlet']=="3") self::sauvegardeCmdsInfoBis("switch3", $switches['switch'], $eqLogic);// Pour SPM
@@ -855,7 +866,7 @@ class sonoffdiy extends eqLogic {
 
 	}	
 	
-	public function LanceMonitor($indice,$max, $tempo, $derniertime) {
+	public static function LanceMonitor($indice,$max, $tempo, $derniertime) {
 						if ((time() - $derniertime)>$tempo) {
 							$indice=$indice+1;
 							if ($indice>=$max) $indice=0;							
@@ -1438,8 +1449,12 @@ return [$indice, $derniertime];
 				$this->setConfiguration('LastMAJ', date('Y-m-d H:i:s'));
 			}
 			catch(Exception $exc) {log::add('sonoffdiy', 'error', __('Erreur pour ', __FILE__) . $this->getHumanName() . ' : ' . $exc->getMessage());}
-		
 
+	  // VB-)
+      // ----- Fixer valeurs par defaut si absente
+      if ($this->getConfiguration('auto_refresh', '') == '') {
+        $this->setConfiguration('auto_refresh', 0);
+      }
 	}
 	
 	public function chiffreenOnOff($unouzero) {
@@ -1494,10 +1509,11 @@ class sonoffdiyCmd extends cmd {
 		if ($esclave_id=='') $esclave_id="123456";
 		//log::add('sonoffdiy', 'debug', '----device_id:'.$device_id);
 	if ($this->getType() != 'action') return $this->getConfiguration('request');
-	list($command, $arguments) = explode('?', $this->getConfiguration('request'), 2);
-	list($argument1, $argument2) = explode('&', $arguments, 2);
-	list($variable, $valeur) = explode('=', $argument1, 2);
-	list($variable2, $outlet) = explode('=', $argument2, 2);
+	// ----- array_pad() : valeur vide si la requête n'a pas de paramètre (avertissements sous PHP 8)
+	list($command, $arguments) = array_pad(explode('?', $this->getConfiguration('request'), 2), 2, '');
+	list($argument1, $argument2) = array_pad(explode('&', $arguments, 2), 2, '');
+	list($variable, $valeur) = array_pad(explode('=', $argument1, 2), 2, '');
+	list($variable2, $outlet) = array_pad(explode('=', $argument2, 2), 2, '');
 	if ($outlet=="") $outlet=$valeur; // dans le cas ou la commande ne comporte pas de valeur mais uniquement outlet comme par exemple Monitor
 	$outlet=str_replace('"', '', $outlet); 
 	$parameter=(int)$this->getConfiguration('parameter');
@@ -1719,8 +1735,18 @@ class sonoffdiyCmd extends cmd {
 			curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type:application/json'));
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+			curl_setopt($ch, CURLOPT_TIMEOUT, 5); // délai total, pour ne pas bloquer si l'équipement ne répond pas
 			//curl_setopt($ch, CURLOPT_HEADER, true); //TRUE pour inclure l'en-tête dans la valeur de retour
-			$result = json_decode(curl_exec($ch),true);
+            
+            // VB-) : on décompose pour tester le curl
+            $v_curl_result = curl_exec($ch);
+            if ($v_curl_result === false) {
+              log::add('sonoffdiy', 'warning', '║ ******** Souci sur la commande '.$this->getName().' de '.$eqLogic->getName().', curl error : "'.curl_error($ch).'" ********');
+              return(false);
+            }
+            // VB-)
+            
+			$result = json_decode($v_curl_result,true);
 			curl_close($ch);
 			
 		if (is_null($result)) {
@@ -1770,7 +1796,7 @@ class sonoffdiyCmd extends cmd {
 		if (isset($result['data'])) {
 			//log::add('sonoffdiy', 'debug', 'Lancement sauvegardeCmdsInfo avec eqLogic -->'.json_encode($result['data']));
 			//$eqLogic->sauvegardeCmdsInfo(json_decode($result['data'], true), false, $eqLogic->getConfiguration('device_id'), ""); //modif SIGALOU 08/01/2022 ?? souci 
-			$eqLogic->sauvegardeCmdsInfo($result['data'], false, $eqLogic->getConfiguration('device_id'), "");
+			sonoffdiy::sauvegardeCmdsInfo($result['data'], false, $eqLogic->getConfiguration('device_id'), "", $eqLogic);
 		}
 		
 		log::add('sonoffdiy', 'info', '╚══════════════════════════════════════════════════════════════════════════════════════════════════════════');

@@ -54,6 +54,13 @@ function sonoffdiy_update() {
   // ----- Look for each equip
   $eqLogics = eqLogic::byType('sonoffdiy');
   foreach ($eqLogics as $v_eq) {
+    // ----- Ancien réglage (case à cocher) : 1 signifiait "toutes les 5 minutes"
+    if ($v_eq->getConfiguration('auto_refresh') == '1') {
+      $v_eq->setConfiguration('auto_refresh', '5');
+      $v_eq->save(true);
+      log::add('sonoffdiy', 'info', "Auto-refresh de '".$v_eq->getName()."' converti de 1 à 5 (toutes les 5 minutes)");
+    }
+
     // ----- Update pour les miniR3
     if ($v_eq->getConfiguration('device')=="miniR3") {
       // ----- On créé la commande 'startup_action' si elle n'existe pas déjà
