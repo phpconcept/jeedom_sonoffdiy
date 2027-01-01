@@ -659,7 +659,7 @@ class sonoffdiy extends eqLogic {
 		}
 	}		
 	
-	public function sauvegardeCmdsInfoBis($LogicalId, $value, $eqLogic) {
+	public static function sauvegardeCmdsInfoBis($LogicalId, $value, $eqLogic) {
 		
 									$cmd=$eqLogic->getCmd(null, $LogicalId);
 									$SubType="string";
@@ -725,7 +725,8 @@ class sonoffdiy extends eqLogic {
 	}
 		
 	
-	public function sauvegardeCmdsInfo($_data_decoded, $save, $_ID, $ip) {
+	// ----- $p_eqLogic : équipement qui a répondu à une commande, null pour une trame mDNS reçue par le démon
+	public static function sauvegardeCmdsInfo($_data_decoded, $save, $_ID, $ip, $p_eqLogic = null) {
 		//log::add('sonoffdiy_mDNS','info'," **** Lancement sauvegardeCmdsInfo");
 		//log::add('sonoffdiy_mDNS', 'info', 'data:01:: '.$_data_decoded);
 		//log::add('sonoffdiy_mDNS', 'info', 'data:02:: '.json_encode($_data_decoded));
@@ -755,15 +756,11 @@ class sonoffdiy extends eqLogic {
                             // ----- S'il s'agit d'un miniR3 ou d'un miniR2 alors ils supportent de ne pas avoir de deviceID dans la 
                             // configuration. Il faut donc ne prendre en compte que le eqLogic id de l'objet concerné. 
                             // Sans impact sur la logic pour les autres objets
-                            //log::add('sonoffdiy','debug'," device type ".$this->getConfiguration('device'));
-                            //log::add('sonoffdiy','debug'," this ip ".$this->getId());
-                            //log::add('sonoffdiy','debug'," eqlogic ip ".$eqLogic->getId());
-                            if (   (($this->getConfiguration('device')=="miniR3") || ($this->getConfiguration('device')=="miniR2")) 
-                                && ($eqLogic->getId() != $this->getId())) continue;
-                                
-							if (   ($this->getConfiguration('device')!="miniR3") 
-                                && ($this->getConfiguration('device')!="miniR2") 
-                                && (!($eqLogic->getConfiguration('device_id') == $_ID)) && (!($eqLogic->getConfiguration('esclave_id') == $_ID)) && ($_ID!='')) continue;
+                            // Le démon ne connait pas l'équipement : il cherche toujours par ID, puis par adresse IP plus bas.
+                            if (is_object($p_eqLogic) && in_array($p_eqLogic->getConfiguration('device'), array('miniR2', 'miniR3'))) {
+                              if ($eqLogic->getId() != $p_eqLogic->getId()) continue;
+                            }
+                            elseif ((!($eqLogic->getConfiguration('device_id') == $_ID)) && (!($eqLogic->getConfiguration('esclave_id') == $_ID)) && ($_ID!='')) continue;
 						
 							//log::add('sonoffdiy_mDNS','info'," ***ok trouvé ".$_ID);
 							$cestBonOnaTrouveleDevice=true;
@@ -774,7 +771,7 @@ class sonoffdiy extends eqLogic {
 										foreach ($_data_decoded['switches'] as $switches){
 											if ($switches['outlet']=="0") self::sauvegardeCmdsInfoBis("switch", $switches['switch'], $eqLogic);// Pour MiniR3 et SPM
                                             // VB-) ----- Ne pas créer les commandes 1,2,3 pour les miniR3
-                                            if ($this->getConfiguration('device')!="miniR3") {
+                                            if ($eqLogic->getConfiguration('device')!="miniR3") {
         										if ($switches['outlet']=="1") self::sauvegardeCmdsInfoBis("switch1", $switches['switch'], $eqLogic);// Pour SPM
     											if ($switches['outlet']=="2") self::sauvegardeCmdsInfoBis("switch2", $switches['switch'], $eqLogic);// Pour SPM
     											if ($switches['outlet']=="3") self::sauvegardeCmdsInfoBis("switch3", $switches['switch'], $eqLogic);// Pour SPM
@@ -869,7 +866,7 @@ class sonoffdiy extends eqLogic {
 
 	}	
 	
-	public function LanceMonitor($indice,$max, $tempo, $derniertime) {
+	public static function LanceMonitor($indice,$max, $tempo, $derniertime) {
 						if ((time() - $derniertime)>$tempo) {
 							$indice=$indice+1;
 							if ($indice>=$max) $indice=0;							
@@ -1799,7 +1796,7 @@ class sonoffdiyCmd extends cmd {
 		if (isset($result['data'])) {
 			//log::add('sonoffdiy', 'debug', 'Lancement sauvegardeCmdsInfo avec eqLogic -->'.json_encode($result['data']));
 			//$eqLogic->sauvegardeCmdsInfo(json_decode($result['data'], true), false, $eqLogic->getConfiguration('device_id'), ""); //modif SIGALOU 08/01/2022 ?? souci 
-			$eqLogic->sauvegardeCmdsInfo($result['data'], false, $eqLogic->getConfiguration('device_id'), "");
+			sonoffdiy::sauvegardeCmdsInfo($result['data'], false, $eqLogic->getConfiguration('device_id'), "", $eqLogic);
 		}
 		
 		log::add('sonoffdiy', 'info', '╚══════════════════════════════════════════════════════════════════════════════════════════════════════════');
