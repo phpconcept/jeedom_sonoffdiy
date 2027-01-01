@@ -736,7 +736,7 @@ class sonoffdiy extends eqLogic {
 
 						log::add('sonoffdiy_mDNS','info',"╠═══> données : ".json_encode($_data_decoded));
 						log::add('sonoffdiy_mDNS','info',"╠═══> ip : ".$ip);
-						log::add('sonoffdiy_mDNS','info',"╠═══> fwVersion : ".$_data_decoded['fwVersion']);
+						log::add('sonoffdiy_mDNS','info',"╠═══> fwVersion : ".($_data_decoded['fwVersion'] ?? ''));
 
 						/*if (is_array($_data_decoded['configure'])) {
 						log::add('sonoffdiy_mDNS','info',"  | >> configure : ".json_encode($_data_decoded['configure']));
@@ -1512,10 +1512,11 @@ class sonoffdiyCmd extends cmd {
 		if ($esclave_id=='') $esclave_id="123456";
 		//log::add('sonoffdiy', 'debug', '----device_id:'.$device_id);
 	if ($this->getType() != 'action') return $this->getConfiguration('request');
-	list($command, $arguments) = explode('?', $this->getConfiguration('request'), 2);
-	list($argument1, $argument2) = explode('&', $arguments, 2);
-	list($variable, $valeur) = explode('=', $argument1, 2);
-	list($variable2, $outlet) = explode('=', $argument2, 2);
+	// ----- array_pad() : valeur vide si la requête n'a pas de paramètre (avertissements sous PHP 8)
+	list($command, $arguments) = array_pad(explode('?', $this->getConfiguration('request'), 2), 2, '');
+	list($argument1, $argument2) = array_pad(explode('&', $arguments, 2), 2, '');
+	list($variable, $valeur) = array_pad(explode('=', $argument1, 2), 2, '');
+	list($variable2, $outlet) = array_pad(explode('=', $argument2, 2), 2, '');
 	if ($outlet=="") $outlet=$valeur; // dans le cas ou la commande ne comporte pas de valeur mais uniquement outlet comme par exemple Monitor
 	$outlet=str_replace('"', '', $outlet); 
 	$parameter=(int)$this->getConfiguration('parameter');
