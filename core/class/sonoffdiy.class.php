@@ -1737,6 +1737,7 @@ class sonoffdiyCmd extends cmd {
 			curl_setopt($ch, CURLOPT_HTTPHEADER, array('Content-Type:application/json'));
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+			curl_setopt($ch, CURLOPT_TIMEOUT, 5); // délai total, pour ne pas bloquer si l'équipement ne répond pas
 			//curl_setopt($ch, CURLOPT_HEADER, true); //TRUE pour inclure l'en-tête dans la valeur de retour
             
             // VB-) : on décompose pour tester le curl
